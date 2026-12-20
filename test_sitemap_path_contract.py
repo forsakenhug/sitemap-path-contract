@@ -56,5 +56,38 @@ class ContractTest(unittest.TestCase):
         self.check(2, [str(path), "--require", "["])
 
 
+    def test_static_html_route_with_case_and_missing_index(self):
+        leaf = self.leaf("leaf.xml", ["https://site.example/docs/adr", "https://site.example/docs/adr/adr-005"])
+        target = self.root / "docs" / "adr"
+        target.mkdir(parents=True)
+        wrong = target / "ADR-005.html"
+        wrong.write_text("<html>ADR</html>", encoding="utf-8")
+        args = [leaf, "--require", "/docs/adr(?:/.*)?", "--html-root", str(self.root),
+                "--html-route", "/docs/adr", "--html-route", "/docs/adr/adr-005"]
+        result = self.check(1, args)
+        self.assertIn("generated HTML missing: /docs/adr\n", result)
+        self.assertIn("generated HTML missing: /docs/adr/adr-005", result)
+        wrong.rename(target / "temporary.html")
+        (target / "temporary.html").rename(target / "adr-005.html")
+        (target / "index.html").write_text("<html>Index</html>", encoding="utf-8")
+        self.check(0, args)
+
+    def test_static_route_with_trailing_slash_requires_index(self):
+        leaf = self.leaf("leaf.xml", ["https://site.example/topic/"])
+        (self.root / "topic.html").write_text("<html>Topic</html>", encoding="utf-8")
+        args = [leaf, "--html-root", str(self.root), "--html-route", "/topic/"]
+        self.check(1, args)
+        (self.root / "topic").mkdir()
+        index = self.root / "topic" / "index.html"
+        index.touch()
+        self.check(1, args)
+        index.write_text("<html>Topic</html>", encoding="utf-8")
+        self.check(0, args)
+
+    def test_static_route_outside_basic_ascii_is_input_error(self):
+        leaf = self.leaf("leaf.xml", ["https://site.example/docs"])
+        self.check(2, [leaf, "--html-root", str(self.root), "--html-route", "/../outside"])
+
+
 if __name__ == "__main__":
     unittest.main()

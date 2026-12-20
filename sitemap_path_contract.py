@@ -34,17 +34,50 @@ def paths(file):
         yield url.path or "/"
 
 
+def generated_html(root, route):
+    # Limit the mapping to basic ASCII static slugs; no URL decoding or globbing.
+    if not re.fullmatch(r"/(?:[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*/?)?", route):
+        raise ValueError(f"unsupported static HTML route: {route}")
+    parts = tuple(route.strip("/").split("/")) if route != "/" else ()
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("HTML root must be an existing directory")
+    candidates = [parts + ("index.html",)]
+    if parts and not route.endswith("/"):
+        candidates.append(parts[:-1] + (parts[-1] + ".html",))
+    for candidate in candidates:
+        parent = root
+        for name in candidate:
+            if not parent.is_dir():
+                break
+            entry = next((entry for entry in parent.iterdir() if entry.name == name), None)
+            if entry is None:
+                break
+            info = entry.lstat()
+            if entry.is_symlink() or getattr(info, "st_file_attributes", 0) & 0x400:
+                break
+            parent = entry
+        else:
+            if parent.is_file() and parent.stat().st_size > 0:
+                return True
+    return False
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("file", nargs="+", type=Path)
     p.add_argument("--deny", action="append", default=[], metavar="REGEX")
     p.add_argument("--require", action="append", default=[], metavar="REGEX")
+    p.add_argument("--html-root", type=Path)
+    p.add_argument("--html-route", action="append", default=[])
     args = p.parse_args(argv)
-    if not (args.deny or args.require):
-        p.error("provide at least one --deny or --require")
+    if bool(args.html_root) != bool(args.html_route):
+        p.error("--html-root and --html-route must be used together")
+    if not (args.deny or args.require or args.html_route):
+        p.error("provide --deny, --require, or --html-route")
     try:
         denials = [re.compile(rule) for rule in args.deny]
         required = [(re.compile(rule), False) for rule in args.require]
+        missing_html = [route for route in args.html_route if not generated_html(args.html_root, route)]
         rejected = total = 0
         for file in args.file:
             for path in paths(file):
@@ -60,7 +93,9 @@ def main(argv=None):
     for rule in missing:
         print(f"required pattern missing: {rule}")
     print(f"URLs: {total}; forbidden: {rejected}; required patterns missing: {len(missing)}")
-    return int(bool(rejected or missing))
+    for route in missing_html:
+        print(f"generated HTML missing: {route}")
+    return int(bool(rejected or missing or missing_html))
 
 
 if __name__ == "__main__":

@@ -30,3 +30,21 @@ check passed with 97 URLs on a local copy with the archive entries removed.
 That local control does not change the deployed site or its indexing policy.
 
 Original report: [autark8s.org #56](https://github.com/a-h-i/autark8s.org/issues/56).
+
+## Check emitted HTML as well as the sitemap
+
+A sitemap rule can pass even when an expected page is absent from the
+build artifact. Provide explicitly selected routes for an offline check:
+
+```sh
+python sitemap_path_contract.py build/sitemap.xml --html-root build --html-route /docs/adr --html-route /docs/adr/adr-005
+```
+
+A slash-terminated route expects `index.html`; an extensionless route without
+a trailing slash accepts either a directory index or a sibling `.html` file.
+Checks use exact case on all platforms and require nonempty files. Use paths
+relative to the build root (omit the deployment prefix). HTML routes are
+independent of sitemap assertions; add `--require` if the route must also
+be listed. Only ASCII slugs with letters, digits, underscore and hyphen
+are supported. This does not start a server or verify redirects, links,
+or HTML contents. See [Docusaurus routing](https://docusaurus.io/docs/advanced/routing).
